@@ -129,7 +129,6 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 #list p{font-size:clamp(24px,3.2vw,46px);line-height:1.08;letter-spacing:-.035em;max-width:24em;overflow-wrap:anywhere;text-wrap:pretty}
 #list b{font:500 20px/1.5 var(--hand);display:block;overflow-wrap:anywhere}
 #list span{color:var(--soft);font-size:15px}
-#list .report{display:block;text-align:left}
 @media(max-width:640px){#list li{grid-template-columns:minmax(0,1fr)}header strong{font-size:17px}.pill{padding:0 16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}
 </style>
@@ -522,9 +521,7 @@ function list(){
   const hit = everyone().filter(i => `${i.text} ${i.name} ${i.city}`.toLowerCase().includes(q));
   $("list").replaceChildren(...hit.map(i => {
     const li = make("li"), who = make("div");
-    who.append(make("b","",i.name), make("span","",i.city));
-    if(!mine.some(m => m.id === i.id)){ const b = make("button","report"); asks(b, i); who.append(b) }
-    li.append(make("p","",i.text), who); return li;
+    who.append(make("b","",i.name), make("span","",i.city)); li.append(make("p","",i.text), who); return li;
   }));
   if(!hit.length){ const li = make("li"); li.append(make("p","", q ? "Nothing matches that." : !loaded ? "The sheets couldn't be loaded. Refresh to try again." : "It's quiet in here. Go first.")); $("list").append(li) }
 }
