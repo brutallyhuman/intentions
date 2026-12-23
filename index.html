@@ -430,7 +430,7 @@ function care(){                       // someone may be hurting: no scolding, j
   msg.scrollIntoView({block:"nearest"});
 }
 function paper(i){ $("paper"+i).checked = true; $("mine").className = "sheet p" + i; fit(text) }
-const left = () => say(text.value.length > 90 ? `${120 - text.value.length} characters left` : "You only get one, so make it true. Anyone can read it. No links, explicit language or attacks on other people. OpenAI checks every sheet first.");
+const left = () => say(text.value.length > 90 ? `${120 - text.value.length} characters left` : "You only get one, so make it true. Anyone can read it. No links, explicit language or attacks on other people.");
 function seeMine(){                    // you only get one, so show it
   const s = slots.find(s => s.item?.id === mine[0].id) || spare();
   if(s.item?.id !== mine[0].id){ s.item = mine[0]; fill(s.el, s.item) }
