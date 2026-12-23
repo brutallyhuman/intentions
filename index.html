@@ -117,7 +117,7 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 
 <main class="hero">
   <h1>What do you intend to do with 2027?</h1>
-  <button class="pill main" id="write">Write your intention</button>
+  <button class="pill main" id="write">Claim yours</button>
 </main>
 
 <footer><span id="note">Made by <a href="https://brutallyhuman.com" target="_blank" rel="noopener">Brutally Human</a></span><span>Scroll or drag to travel. Click a sheet to read it.</span></footer>
@@ -392,7 +392,7 @@ $("pause").onclick = () => { paused = !paused; push = 0; pauseLabel() };
 function pauseLabel(){ $("pause").textContent = paused ? "Play" : "Pause"; $("pause").setAttribute("aria-pressed", paused) }
 function count(saved = true){
   $("openall").textContent = everyone().length ? `Read all ${everyone().length}` : "Read all";
-  $("write").textContent = mine.length ? "See your intention" : "Write your intention";
+  $("write").textContent = mine.length ? "See your intention" : "Claim yours";
   if(!saved) $("note").textContent = "This browser won't save your sheet after you close the page.";
 }
 
