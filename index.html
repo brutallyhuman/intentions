@@ -156,8 +156,9 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 {
 /* ------------------------------------------------------------------
    STORAGE
-   Sheets live in a Supabase table called "intentions". New ones stay
-   hidden until "approved" is ticked in Supabase's table editor.
+   Sheets live in a Supabase table called "intentions" and go up at once.
+   The database refuses links and any word in its "blocked_words" table.
+   To hide a sheet, set "approved" to FALSE in Supabase's table editor.
    KEY is the publishable key and is meant to be public: the table's
    security rules only let visitors read approved sheets, add one, or
    take back their own. Never put the secret key in this file.
@@ -170,7 +171,7 @@ const call = async (path, body) => {
     headers: {apikey:KEY, "Content-Type":"application/json", Prefer:"return=minimal"},
     body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000)
   });
-  if(!res.ok) throw new Error(res.status);
+  if(!res.ok) throw new Error((await res.json().catch(() => ({}))).message || res.status);
   return body ? null : res.json();
 };
 const remote = {
@@ -322,7 +323,7 @@ document.querySelectorAll(".papers label").forEach(l => l.className = "");
 document.querySelectorAll(".papers i").forEach((e,i) => e.style.background = ["#fff","#9fc6f2","#f5d94e","#f4a3bc","#c9b8f3","#f26a3f"][i]);
 const say = (m, bad) => { msg.textContent = m; msg.classList.toggle("bad", !!bad) };
 function paper(i){ $("paper"+i).checked = true; $("mine").className = "sheet p" + i; fit(text) }
-const left = () => say(text.value.length > 90 ? `${120 - text.value.length} characters left` : "One intention each. We read every sheet before it goes public.");
+const left = () => say(text.value.length > 90 ? `${120 - text.value.length} characters left` : "One intention each, no links or explicit language. Anyone can read it.");
 function seeMine(){                    // you only get one, so show it
   const s = slots.find(s => s.item?.id === mine[0].id) || spare();
   if(s.item?.id !== mine[0].id){ s.item = mine[0]; fill(s.el, s.item) }
@@ -346,7 +347,9 @@ form.onsubmit = async e => {
     if(!item[k]){ say(m, true); $(k).focus(); return }
   sending = true; $("send").disabled = true; say("Sending your sheet.");
   try{ await remote.add(item) }
-  catch{ say("That didn't go through. Your words are still here, so try again in a moment.", true); return }
+  catch(e){ say(e.message === "links" ? "No links please. Take out the web or email address and try again."
+    : e.message === "language" ? "Keep it clean please. Something in there reads as explicit language."
+    : "That didn't go through. Your words are still here, so try again in a moment.", true); return }
   finally{ sending = false; $("send").disabled = false }
   mine.unshift(item);
   const saved = store.save(mine);
