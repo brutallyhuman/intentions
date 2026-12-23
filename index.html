@@ -83,7 +83,7 @@ dialog.go::backdrop{opacity:0}
 .stage>div,.stage>form{width:min(420px,100%,48vh);width:min(420px,100%,48dvh);min-width:min(270px,100%);display:grid;gap:18px}
 .tools span{display:flex;justify-content:space-between;width:100%}
 .tools{display:flex;justify-content:space-between;align-items:center;gap:10px;transition:opacity .25s;flex-wrap:wrap}
-.go .tools,.go .msg{opacity:0}
+.go .tools,.go .tools>*,.go .msg{opacity:0}
 .sheet textarea,.sheet input{border:0;background:none;padding:0;resize:none;outline:0;border-radius:0;width:100%}
 .sheet textarea::placeholder,.sheet input::placeholder{color:var(--ink);opacity:.62}
 .sheet input{min-height:44px}
@@ -92,11 +92,21 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 .papers{display:flex;gap:2px;border:0;padding:0;margin-left:-8px}
 .papers label{width:44px;height:44px;display:grid;place-items:center;cursor:pointer}
 .papers input{position:absolute;opacity:0}
+.stage:focus{outline:0}
 .papers i{width:26px;height:32px;background:var(--c);transition:transform .2s}
 .papers input:checked+i{transform:translateY(-6px);box-shadow:0 9px 0 -7px var(--bg),0 10px 0 -6px var(--ink)}
 .papers input:focus-visible+i{outline:2px solid var(--ink);outline-offset:3px}
 .msg{font-size:14px;color:var(--soft);min-height:1.45em}
 .msg.bad{color:#a5260c}
+
+/* phones: colours sit above the sheet, clear of the keyboard */
+@media(max-width:640px),(pointer:coarse){#compose .tools{display:contents}#compose .papers{order:-1}#compose form{gap:14px}}
+#compose.typing{margin:0;inset:auto 0 auto 0;width:100%;height:var(--vh)}
+#compose.typing .stage{height:var(--vh);padding:8px 16px;place-items:start center}
+#compose.typing form{width:min(420px,100%);gap:8px}
+#compose.typing .sheet{aspect-ratio:auto;height:calc(var(--vh) - 68px);min-height:170px}
+#compose.typing .in{padding:7cqw 9cqw 3cqw;gap:2cqw}#compose.typing textarea{overflow-y:auto}
+#compose.typing .tools span,#compose.typing .msg:not(.bad){display:none}
 
 #all{position:fixed;inset:0;width:100%;height:100%;background:var(--bg);overflow:auto}
 #all .top{position:sticky;top:0;background:var(--bg);display:flex;gap:10px;justify-content:space-between;padding:18px clamp(16px,2.4vw,36px);z-index:1}
@@ -140,12 +150,12 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 <footer><span id="note">Made by <a href="https://brutallyhuman.com" target="_blank" rel="noopener">Brutally Human</a></span><span>Every sheet is somebody's year. Click one to read it.</span></footer>
 
 <dialog id="compose" aria-label="Write your intention">
-  <div class="stage"><form novalidate autocomplete="off">
+  <div class="stage" tabindex="-1" autofocus><form novalidate autocomplete="off">
     <div class="sheet p0" id="mine"><div class="in">
-      <textarea class="t" id="text" maxlength="120" placeholder="In 2027, I will&hellip;" aria-label="Your intention for 2027"></textarea>
+      <textarea class="t" id="text" enterkeyhint="next" maxlength="120" placeholder="In 2027, I will&hellip;" aria-label="Your intention for 2027"></textarea>
       <div class="sig">
-        <label><input class="n" id="name" maxlength="32" placeholder="Your name" aria-label="Your name"></label>
-        <label><input class="ct" id="city" maxlength="32" placeholder="Your city" aria-label="Your city"></label>
+        <label><input class="n" id="name" enterkeyhint="next" maxlength="32" placeholder="Your name" aria-label="Your name"></label>
+        <label><input class="ct" id="city" enterkeyhint="send" maxlength="32" placeholder="Your city" aria-label="Your city"></label>
       </div>
     </div></div>
     <p class="msg" id="msg" role="status"></p>
@@ -368,8 +378,20 @@ function compose(s){
   if(mine.length) return seeMine();
   s = s || spare();
   lift($("compose"), $("mine"), s);
-  paper(+s.el.className.match(/p(\d)/)[1]); left(); text.focus();
+  paper(+s.el.className.match(/p(\d)/)[1]); left();
+  if(!matchMedia("(pointer:coarse)").matches) text.focus();   // on a phone, wait for a tap
 }
+// when the on-screen keyboard opens, fit everything into the space it leaves
+const vv = window.visualViewport;
+function keyboard(){
+  const d = $("compose"), on = d.open && !moving && !sending && vv.scale < 1.1 && innerHeight - vv.height > 120;
+  d.classList.toggle("typing", on);
+  d.style.top = on ? vv.offsetTop + "px" : "";
+  d.style.setProperty("--vh", vv.height + "px");
+  if(d.open && !moving) fit(text);
+}
+if(vv){ vv.addEventListener("resize", keyboard); vv.addEventListener("scroll", keyboard) }
+$("name").onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); $("city").focus() } };
 $("write").onclick = () => compose();
 text.oninput = () => { fit(text); left() };
 text.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); $("name").focus() } };
@@ -381,7 +403,9 @@ form.onsubmit = async e => {
   for(const [k,m] of [["text","Write your intention first."],["name","Sign it with your name."],["city","Add your city, so people know where it came from."]])
     if(!item[k]){ say(m, true); $(k).focus(); return }
   sending = true; $("send").disabled = true; say("Sending your sheet.");
-  try{ await remote.add(item) }
+  const typed = $("compose").classList.contains("typing");
+  document.activeElement.blur(); if(vv) keyboard();
+  try{ await Promise.all([remote.add(item), new Promise(r => setTimeout(r, typed ? 450 : 0))]) }
   catch(e){ say(e.message === "links" ? "No links please. Take out the web or email address and try again."
     : e.message === "language" ? "Keep it clean please. Something in there reads as explicit language."
     : "That didn't go through. Your words are still here, so try again in a moment.", true); return }
