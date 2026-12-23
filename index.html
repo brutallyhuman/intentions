@@ -105,6 +105,11 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 .papers input:focus-visible+i{outline:2px solid var(--ink);outline-offset:3px}
 .msg{font-size:14px;color:var(--soft);min-height:1.45em}
 .msg.bad{color:#a5260c}
+.care .msg{font-size:16px;line-height:1.45;color:var(--ink)}
+.care #send{display:none}
+.msg a{color:inherit;text-underline-offset:3px;padding:6px 0}
+.report{font-size:14px;color:var(--soft);text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0}
+.report:hover{color:var(--ink)}
 
 /* phones: colours sit above the sheet, clear of the keyboard */
 @media(max-width:640px),(pointer:coarse){#compose .tools{display:contents}#compose .papers{order:-1}#compose form{gap:14px}}
@@ -124,6 +129,7 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 #list p{font-size:clamp(24px,3.2vw,46px);line-height:1.08;letter-spacing:-.035em;max-width:24em;overflow-wrap:anywhere;text-wrap:pretty}
 #list b{font:500 20px/1.5 var(--hand);display:block;overflow-wrap:anywhere}
 #list span{color:var(--soft);font-size:15px}
+#list .report{display:block;text-align:left}
 @media(max-width:640px){#list li{grid-template-columns:minmax(0,1fr)}header strong{font-size:17px}.pill{padding:0 16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}
 </style>
@@ -179,7 +185,7 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
   <div class="stage"><div>
     <div class="sheet" id="big"></div>
     <p class="msg bad" id="rmsg" role="status" hidden></p>
-    <div class="tools"><button class="pill" id="back" hidden>I need to change this</button><button class="pill main" data-close>Put it back</button></div>
+    <div class="tools"><button class="pill" id="back" hidden>I need to change this</button><button class="report" id="report" hidden>Report this</button><button class="pill main" data-close>Put it back</button></div>
   </div></div>
 </dialog>
 
@@ -193,7 +199,8 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 /* ------------------------------------------------------------------
    STORAGE
    Sheets live in a Supabase table called "intentions" and go up at once.
-   The database refuses links and any word in its "blocked_words" table.
+   The database refuses links and any word in its "blocked_words" table, then
+   asks OpenAI whether the sheet attacks people or sounds like someone in trouble.
    To hide a sheet, set "approved" to FALSE in Supabase's table editor.
    KEY is the publishable key and is meant to be public: the table's
    security rules only let visitors read approved sheets, add one, or
@@ -220,6 +227,7 @@ const ask = async (path, body, signal) => {
 const remote = {
   all: () => call("intentions?select=id,text,name,city,paper&order=created_at.desc&limit=1000"),
   add: ({id,text,name,city,paper,key}) => call("intentions", {id,text,name,city,paper,take_back_key:key}),
+  report: id => call("rpc/report_sheet", {sheet:id}),
   takeBack: ({id,key}) => call("rpc/take_back", {sheet:id, key})
 };
 // this browser remembers the sheet you signed, and the key that takes it back
@@ -229,6 +237,9 @@ const store = {
   save(list){ try{ localStorage.setItem(MINE, JSON.stringify(list)); return true }catch{ return false } }
 };
 let mine = store.load(), others = [], loaded = false, sending = false;
+// sheets this person reported stay out of their sight
+const GONE = "intentions-2027-reported";
+let gone = []; try{ gone = JSON.parse(localStorage.getItem(GONE)) || [] }catch{}
 const everyone = () => [...mine, ...others.filter(o => !mine.some(m => m.id === o.id))];
 
 /* ---------------- sheets ---------------- */
@@ -398,7 +409,7 @@ async function release(dlg, el, item){
 function pick(s){
   if(moving) return;
   if(!s.item) return compose(s);
-  fill($("big"), s.item); $("back").hidden = !mine.some(m => m.id === s.item.id); $("rmsg").hidden = true;
+  fill($("big"), s.item); const own = mine.some(m => m.id === s.item.id); $("back").hidden = !own; $("report").hidden = own; asks($("report"), s.item); $("rmsg").hidden = true;
   lift($("reader"), $("big"), s); fit($("big").querySelector(".t"));
 }
 // a sheet that is on screen, clear of the headline, and preferably blank
@@ -410,9 +421,16 @@ $("papers").innerHTML = ["White letter","Blue airmail","Yellow note","Pink card"
   .map((n,i) => `<label class="p${i}" style="background:none;clip-path:none;mask:none;-webkit-mask:none" title="${n}"><input type="radio" name="paper" id="paper${i}" value="${i}" aria-label="${n}"><i></i></label>`).join("");
 document.querySelectorAll(".papers label").forEach(l => l.className = "");
 document.querySelectorAll(".papers i").forEach((e,i) => e.style.background = ["#fff","#9fc6f2","#f5d94e","#f4a3bc","#c9b8f3","#f26a3f"][i]);
-const say = (m, bad) => { msg.textContent = m; msg.classList.toggle("bad", !!bad) };
+const say = (m, bad) => { msg.textContent = m; msg.classList.toggle("bad", !!bad); form.classList.remove("care") };
+function care(){                       // someone may be hurting: no scolding, just a way to reach a person
+  say(""); form.classList.add("care");
+  const link = (t, href) => { const a = make("a","",t); a.href = href; if(href[0] === "h"){ a.target = "_blank"; a.rel = "noopener" } return a };
+  msg.append("We kept this one off the wall, because it sounds like you might be carrying something heavy. If you are, please talk to someone today. ",
+    link("Find a Helpline", "https://findahelpline.com"), " lists free ones by country. In the US or Canada, call or text ", link("988", "tel:988"), ".");
+  msg.scrollIntoView({block:"nearest"});
+}
 function paper(i){ $("paper"+i).checked = true; $("mine").className = "sheet p" + i; fit(text) }
-const left = () => say(text.value.length > 90 ? `${120 - text.value.length} characters left` : "You only get one, so make it true. Anyone can read it. No links or explicit language.");
+const left = () => say(text.value.length > 90 ? `${120 - text.value.length} characters left` : "You only get one, so make it true. Anyone can read it. No links, explicit language or attacks on other people. OpenAI checks every sheet first.");
 function seeMine(){                    // you only get one, so show it
   const s = slots.find(s => s.item?.id === mine[0].id) || spare();
   if(s.item?.id !== mine[0].id){ s.item = mine[0]; fill(s.el, s.item) }
@@ -451,8 +469,10 @@ form.onsubmit = async e => {
   const typed = $("compose").classList.contains("typing");
   document.activeElement.blur(); if(vv) keyboard();
   try{ await Promise.all([remote.add(item), new Promise(r => setTimeout(r, typed ? 450 : 0))]) }
-  catch(e){ say(e.message === "links" ? "No links please. Take out the web or email address and try again."
+  catch(e){ if(e.message === "care") return care(); say(e.message === "links" ? "No links please. Take out the web or email address and try again."
     : e.message === "language" ? "Keep it clean please. Something in there reads as explicit language."
+    : e.message === "harm" ? "This one reads as harmful to other people, so it can't go up. Say what you will do with your own year and try again."
+    : e.message === "busy" ? "We couldn't check your sheet just now. Your words are still here, so try again in a moment."
     : "That didn't go through. Your words are still here, so try again in a moment.", true); return }
   finally{ sending = false; $("send").disabled = false }
   mine.unshift(item);
@@ -469,6 +489,22 @@ document.querySelectorAll("dialog").forEach(d => {
   d.querySelector("[data-close]").onclick = () => shut(d);
   d.querySelector(".stage")?.addEventListener("click", e => { if(e.target === e.currentTarget) shut(d) });
 });
+// two taps, so nobody reports a sheet by accident
+function asks(b, item, done){
+  b.textContent = "Report this"; b.disabled = false; let sure = false;
+  b.onclick = async () => {
+    if(!sure){ sure = true; b.textContent = "Tap again to report it"; return }
+    b.disabled = true; b.textContent = "Reporting it";
+    try{ await remote.report(item.id) }
+    catch{ b.disabled = false; b.textContent = "That didn't go through. Tap to try again"; return }
+    gone.push(item.id); try{ localStorage.setItem(GONE, JSON.stringify(gone)) }catch{}
+    others = others.filter(o => o.id !== item.id);
+    slots.forEach(s => { if(s.item?.id === item.id){ s.item = null; fill(s.el, null, item.paper) } }); count();
+    b.textContent = "Reported. Thank you.";
+    b.style.textDecoration = "none"; done?.();
+  };
+  b.style.textDecoration = "";
+}
 $("back").onclick = async () => {
   if(sending || moving) return;
   sending = true; $("back").disabled = true;
@@ -486,7 +522,9 @@ function list(){
   const hit = everyone().filter(i => `${i.text} ${i.name} ${i.city}`.toLowerCase().includes(q));
   $("list").replaceChildren(...hit.map(i => {
     const li = make("li"), who = make("div");
-    who.append(make("b","",i.name), make("span","",i.city)); li.append(make("p","",i.text), who); return li;
+    who.append(make("b","",i.name), make("span","",i.city));
+    if(!mine.some(m => m.id === i.id)){ const b = make("button","report"); asks(b, i); who.append(b) }
+    li.append(make("p","",i.text), who); return li;
   }));
   if(!hit.length){ const li = make("li"); li.append(make("p","", q ? "Nothing matches that." : !loaded ? "The sheets couldn't be loaded. Refresh to try again." : "It's quiet in here. Go first.")); $("list").append(li) }
 }
@@ -505,7 +543,7 @@ size(); slots.forEach(s => { s.lap = 0; fill(s.el, null, s.i % 6) }); seat(); co
 document.fonts?.ready.then(() => slots.forEach(s => s.item && fit(s.el.querySelector(".t"))));
 requestAnimationFrame(tick);
 remote.all().then(rows => {
-  others = rows; loaded = true; count(); seat();
+  others = rows.filter(r => !gone.includes(r.id)); loaded = true; count(); seat();
 }).catch(() => { $("note").textContent = "The wall couldn't be reached. Refresh to try again." });
 }
 </script>
