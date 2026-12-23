@@ -105,11 +105,13 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 .papers input:focus-visible+i{outline:2px solid var(--ink);outline-offset:3px}
 .msg{font-size:14px;color:var(--soft);min-height:1.45em}
 .msg.bad{color:#a5260c}
+.down{font-size:15px;color:#a5260c;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0}
+#list .down{display:block}
+#pass{display:block;width:100%;min-height:52px;margin-top:8px;padding:0 20px;border:0;border-radius:99px;background:#fff;font-size:16px}
+#signout{text-decoration:underline;text-underline-offset:3px;pointer-events:auto;min-height:44px;margin-left:8px;padding:0}
 .care .msg{font-size:16px;line-height:1.45;color:var(--ink)}
 .care #send{display:none}
 .msg a{color:inherit;text-underline-offset:3px;padding:6px 0}
-.report{font-size:14px;color:var(--soft);text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0}
-.report:hover{color:var(--ink)}
 
 /* phones: colours sit above the sheet, clear of the keyboard */
 @media(max-width:640px),(pointer:coarse){#compose .tools{display:contents}#compose .papers{order:-1}#compose form{gap:14px}}
@@ -184,8 +186,16 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
   <div class="stage"><div>
     <div class="sheet" id="big"></div>
     <p class="msg bad" id="rmsg" role="status" hidden></p>
-    <div class="tools"><button class="pill" id="back" hidden>I need to change this</button><button class="report" id="report" hidden>Report this</button><button class="pill main" data-close>Put it back</button></div>
+    <div class="tools"><button class="pill" id="back" hidden>I need to change this</button><button class="down" id="down" hidden>Take it down</button><button class="pill main" data-close>Put it back</button></div>
   </div></div>
+</dialog>
+
+<dialog id="owner" aria-label="Owner sign in">
+  <div class="stage"><form id="ownerform">
+    <label>Owner password<input id="pass" type="password" autocomplete="current-password"></label>
+    <p class="msg" id="omsg" role="status"></p>
+    <div class="tools"><button type="button" class="pill" data-close>Close</button><button class="pill main" id="enter">Sign in</button></div>
+  </form></div>
 </dialog>
 
 <dialog id="all" aria-label="All intentions">
@@ -221,12 +231,12 @@ const ask = async (path, body, signal) => {
     body: body && JSON.stringify(body), signal
   });
   if(!res.ok) throw new Error((await res.json().catch(() => ({}))).message || res.status);
-  return body ? null : res.json();
+  return !body || path === "rpc/owner_sheet" ? res.json() : null;
 };
 const remote = {
   all: () => call("intentions?select=id,text,name,city,paper&order=created_at.desc&limit=1000"),
   add: ({id,text,name,city,paper,key}) => call("intentions", {id,text,name,city,paper,take_back_key:key}),
-  report: id => call("rpc/report_sheet", {sheet:id}),
+  owner: (pass, sheet = null, up = false) => call("rpc/owner_sheet", {pass, sheet, up}),
   takeBack: ({id,key}) => call("rpc/take_back", {sheet:id, key})
 };
 // this browser remembers the sheet you signed, and the key that takes it back
@@ -236,9 +246,6 @@ const store = {
   save(list){ try{ localStorage.setItem(MINE, JSON.stringify(list)); return true }catch{ return false } }
 };
 let mine = store.load(), others = [], loaded = false, sending = false;
-// sheets this person reported stay out of their sight
-const GONE = "intentions-2027-reported";
-let gone = []; try{ gone = JSON.parse(localStorage.getItem(GONE)) || [] }catch{}
 const everyone = () => [...mine, ...others.filter(o => !mine.some(m => m.id === o.id))];
 
 /* ---------------- sheets ---------------- */
@@ -408,7 +415,7 @@ async function release(dlg, el, item){
 function pick(s){
   if(moving) return;
   if(!s.item) return compose(s);
-  fill($("big"), s.item); const own = mine.some(m => m.id === s.item.id); $("back").hidden = !own; $("report").hidden = own; asks($("report"), s.item); $("rmsg").hidden = true;
+  fill($("big"), s.item); $("back").hidden = !mine.some(m => m.id === s.item.id); $("down").hidden = !owner; $("reader").querySelector("[data-close]").textContent = owner ? "Close" : "Put it back"; if(owner) takeDown($("down"), s.item); $("rmsg").hidden = true;
   lift($("reader"), $("big"), s); fit($("big").querySelector(".t"));
 }
 // a sheet that is on screen, clear of the headline, and preferably blank
@@ -482,28 +489,53 @@ form.onsubmit = async e => {
 };
 
 /* ---------------- closing, taking back, reading all ---------------- */
-const shut = d => sending ? 0 : d.id === "all" ? d.close() : drop(d, d.id === "compose" ? $("mine") : $("big"));
+const shut = d => sending ? 0 : d.id === "all" || d.id === "owner" ? d.close() : drop(d, d.id === "compose" ? $("mine") : $("big"));
 document.querySelectorAll("dialog").forEach(d => {
   d.addEventListener("cancel", e => { e.preventDefault(); shut(d) });
   d.querySelector("[data-close]").onclick = () => shut(d);
   d.querySelector(".stage")?.addEventListener("click", e => { if(e.target === e.currentTarget) shut(d) });
 });
-// two taps, so nobody reports a sheet by accident
-function asks(b, item, done){
-  b.textContent = "Report this"; b.disabled = false; let sure = false;
+/* the owner opens the site at /#admin, signs in once, and can take any sheet down */
+const OWNER = "intentions-2027-owner";
+let owner = ""; try{ owner = localStorage.getItem(OWNER) || "" }catch{}
+function takeDown(b, item){            // two taps down, one tap to undo
+  let up = false, sure = false;
+  const label = t => { b.textContent = t; b.disabled = false }; label("Take it down");
   b.onclick = async () => {
-    if(!sure){ sure = true; b.textContent = "Tap again to report it"; return }
-    b.disabled = true; b.textContent = "Reporting it";
-    try{ await remote.report(item.id) }
-    catch{ b.disabled = false; b.textContent = "That didn't go through. Tap to try again"; return }
-    gone.push(item.id); try{ localStorage.setItem(GONE, JSON.stringify(gone)) }catch{}
-    others = others.filter(o => o.id !== item.id);
-    slots.forEach(s => { if(s.item?.id === item.id){ s.item = null; fill(s.el, null, item.paper) } }); count();
-    b.textContent = "Reported. Thank you.";
-    b.style.textDecoration = "none"; done?.();
+    if(!up && !sure){ sure = true; return label("Tap again to take it down") }
+    b.disabled = true; b.textContent = up ? "Putting it back" : "Taking it down";
+    let ok = false; try{ ok = await remote.owner(owner, item.id, up) }catch{}
+    if(!ok) return label("That didn't work. Tap to try again");
+    if(up){ others.unshift(item); up = sure = false; label("Take it down") }
+    else{
+      others = others.filter(o => o.id !== item.id); up = true; label("It's down. Undo");
+      slots.forEach(s => { if(s.item?.id === item.id){ s.item = null; fill(s.el, null, item.paper) } });
+    }
+    count();
   };
-  b.style.textDecoration = "";
 }
+function badge(){
+  $("signout")?.remove(); if(!owner) return;
+  const b = make("button","","Admin is on. Sign out"); b.id = "signout"; document.querySelector("footer").append(b);
+  b.onclick = () => { owner = ""; try{ localStorage.removeItem(OWNER) }catch{} badge() };
+}
+function door(){
+  if(location.hash !== "#admin" || busy() || moving) return;
+  history.replaceState(null, "", location.pathname);
+  if(owner) return;
+  $("omsg").textContent = ""; $("pass").value = ""; $("owner").showModal(); $("pass").focus();
+}
+$("ownerform").onsubmit = async e => {
+  e.preventDefault(); const p = $("pass").value; if(!p) return;
+  const no = m => { $("omsg").textContent = m; $("omsg").classList.add("bad") };
+  $("enter").disabled = true;
+  try{
+    if(await remote.owner(p)){ owner = p; try{ localStorage.setItem(OWNER, p) }catch{} $("pass").value = ""; $("owner").close(); badge() }
+    else no("That isn't the owner password.");
+  }catch{ no("Couldn't check that just now. Try again in a moment.") }
+  $("enter").disabled = false;
+};
+addEventListener("hashchange", door);
 $("back").onclick = async () => {
   if(sending || moving) return;
   sending = true; $("back").disabled = true;
@@ -521,7 +553,9 @@ function list(){
   const hit = everyone().filter(i => `${i.text} ${i.name} ${i.city}`.toLowerCase().includes(q));
   $("list").replaceChildren(...hit.map(i => {
     const li = make("li"), who = make("div");
-    who.append(make("b","",i.name), make("span","",i.city)); li.append(make("p","",i.text), who); return li;
+    who.append(make("b","",i.name), make("span","",i.city));
+    if(owner){ const b = make("button","down"); takeDown(b, i); who.append(b) }
+    li.append(make("p","",i.text), who); return li;
   }));
   if(!hit.length){ const li = make("li"); li.append(make("p","", q ? "Nothing matches that." : !loaded ? "The sheets couldn't be loaded. Refresh to try again." : "It's quiet in here. Go first.")); $("list").append(li) }
 }
@@ -538,9 +572,9 @@ function count(saved = true){
 addEventListener("resize", () => { size(); draw() });
 size(); slots.forEach(s => { s.lap = 0; fill(s.el, null, s.i % 6) }); seat(); count(); pauseLabel(); draw();
 document.fonts?.ready.then(() => slots.forEach(s => s.item && fit(s.el.querySelector(".t"))));
-requestAnimationFrame(tick);
+requestAnimationFrame(tick); badge(); door();
 remote.all().then(rows => {
-  others = rows.filter(r => !gone.includes(r.id)); loaded = true; count(); seat();
+  others = rows; loaded = true; count(); seat();
 }).catch(() => { $("note").textContent = "The wall couldn't be reached. Refresh to try again." });
 }
 </script>
