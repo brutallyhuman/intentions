@@ -75,8 +75,8 @@ footer a:hover{text-decoration-thickness:2px}
 dialog{border:0;padding:0;background:none;color:inherit;max-width:none;max-height:none}
 dialog::backdrop{background:#ecebe6e6;transition:opacity .6s}
 dialog.go::backdrop{opacity:0}
-.stage{width:100vw;height:100dvh;overflow:auto;display:grid;place-items:center;padding:20px 16px}
-.stage>div,.stage>form{width:min(420px,100%,58dvh);min-width:min(270px,100%);display:grid;gap:18px}
+.stage{width:100vw;height:100vh;height:100dvh;overflow:auto;display:grid;place-items:center;padding:20px 16px}
+.stage>div,.stage>form{width:min(420px,100%,58vh);width:min(420px,100%,58dvh);min-width:min(270px,100%);display:grid;gap:18px}
 .tools span{display:flex;justify-content:space-between;width:100%}
 .tools{display:flex;justify-content:space-between;align-items:center;gap:10px;transition:opacity .25s;flex-wrap:wrap}
 .go .tools,.go .msg{opacity:0}
@@ -177,11 +177,18 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 ------------------------------------------------------------------- */
 const API = "https://vujdpdwkkafevyqgfywj.supabase.co/rest/v1/";
 const KEY = "sb_publishable__dgh2blTNYMYQZqTX86_4Q_ZDkrued2";
+// stand-ins for phones a few years old
+const uuid = () => crypto.randomUUID ? crypto.randomUUID()
+  : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c/4).toString(16));
 const call = async (path, body) => {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  try{ return await ask(path, body, stop.signal) } finally{ clearTimeout(timer) }
+};
+const ask = async (path, body, signal) => {
   const res = await fetch(API + path, {
     method: body ? "POST" : "GET",
     headers: {apikey:KEY, "Content-Type":"application/json", Prefer:"return=minimal"},
-    body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000)
+    body: body && JSON.stringify(body), signal
   });
   if(!res.ok) throw new Error((await res.json().catch(() => ({}))).message || res.status);
   return body ? null : res.json();
@@ -202,6 +209,10 @@ const everyone = () => [...mine, ...others.filter(o => !mine.some(m => m.id === 
 
 /* ---------------- sheets ---------------- */
 const $ = id => document.getElementById(id);
+// browsers without container units get the same sizes from a --u variable
+const CQ = CSS.supports("width","1cqw");
+if(!CQ) document.querySelectorAll("style").forEach(s => { if(s.textContent.includes("cqw")) s.textContent = s.textContent.replace(/([\d.]+)cqw/g, "calc($1*var(--u,3px))") });
+const unit = el => { if(!CQ && el.offsetWidth) el.style.setProperty("--u", el.offsetWidth/100 + "px") };
 const make = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text) e.textContent = text; return e };
 function fill(el, item, paper){
   el.className = "sheet p" + (item ? item.paper : paper);
@@ -211,10 +222,11 @@ function fill(el, item, paper){
   box.append(t, sig); el.replaceChildren(box);
   if(item) fit(t);
 }
-function fit(t){                       // largest type that still fits the paper
+function fit(t){
+  unit(t.closest('.sheet'));                       // largest type that still fits the paper
   t.style.overflowWrap = "normal";      // so a long word shrinks before it splits
   for(let s = 13; s >= 5; s -= .5){
-    t.style.setProperty("--fs", s + "cqw");
+    t.style.setProperty("--fs", CQ ? s + "cqw" : `calc(${s}*var(--u,3px))`);
     if(t.scrollHeight <= t.clientHeight + 1 && (s <= 8 || t.scrollWidth <= t.clientWidth + 1)) break;
   }
   t.style.overflowWrap = "";
@@ -231,7 +243,7 @@ const slots = Array.from({length:N}, (_,i) => {
 });
 slots.forEach(s => s.el.slot_ = s);
 
-const shown = () => new Set(slots.map(s => s.item?.id));
+const shown = () => new Set(slots.filter(s => s.item).map(s => s.item.id));
 function deal(s){                      // next sheet waiting its turn, or a blank
   const on = shown(), list = everyone();
   // one sheet in five stays blank, so there is always one to pick up
@@ -242,9 +254,15 @@ function deal(s){                      // next sheet waiting its turn, or a blan
   }
   s.item = next; fill(s.el, next, (s.i + s.lap*2) % 6);
 }
+function seat(){                       // put signed sheets up front, where they can be read
+  const on = shown(), wait = everyone().filter(i => !on.has(i.id));
+  slots.filter(s => !s.item && s !== held).map(s => ({s, p:place(s).p})).filter(a => a.p < .82)
+    .sort((a,b) => Math.abs(a.p-.62) - Math.abs(b.p-.62))
+    .forEach(({s}, n) => { if(wait.length && n % 5 < 4){ s.item = wait.shift(); fill(s.el, s.item) } });
+}
 function size(){
   W = innerWidth; H = innerHeight; base = Math.max(170, Math.min(300, W * .22, H * .36));
-  slots.forEach(s => s.el.style.width = base + "px");
+  slots.forEach(s => { s.el.style.width = base + "px"; unit(s.el) });
 }
 function place(s){                     // where a slot sits right now
   const p = (((s.i/N + t) % 1) + 1) % 1, k = FAR * Math.pow(NEAR/FAR, p), a = s.i * 2.39996 + .4;
@@ -354,7 +372,7 @@ $("papers").onchange = e => paper(+e.target.value);
 form.onsubmit = async e => {
   e.preventDefault(); if(moving || sending) return;
   const v = id => $(id).value.trim().replace(/\s+/g," ");
-  const item = {id:crypto.randomUUID(), key:crypto.randomUUID(), text:v("text"), name:v("name"), city:v("city"), paper:+form.paper.value};
+  const item = {id:uuid(), key:uuid(), text:v("text"), name:v("name"), city:v("city"), paper:+form.paper.value};
   for(const [k,m] of [["text","Write your intention first."],["name","Sign it with your name."],["city","Add your city, so people know where it came from."]])
     if(!item[k]){ say(m, true); $(k).focus(); return }
   sending = true; $("send").disabled = true; say("Sending your sheet.");
@@ -409,13 +427,12 @@ function count(saved = true){
 }
 
 addEventListener("resize", () => { size(); draw() });
-size(); slots.forEach(s => { s.lap = 0; deal(s) }); count(); pauseLabel(); draw();
+size(); slots.forEach(s => { s.lap = 0; fill(s.el, null, s.i % 6) }); seat(); count(); pauseLabel(); draw();
 document.fonts?.ready.then(() => slots.forEach(s => s.item && fit(s.el.querySelector(".t"))));
 requestAnimationFrame(tick);
 remote.all().then(rows => {
-  others = rows; loaded = true; count();
-  if(!busy()) slots.forEach(s => { if(!s.item) deal(s) });
-}).catch(() => {});
+  others = rows; loaded = true; count(); seat();
+}).catch(() => { $("note").textContent = "The wall couldn't be reached. Refresh to try again." });
 }
 </script>
 </body>
