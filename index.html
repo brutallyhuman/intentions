@@ -121,6 +121,9 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 #list .yours em{grid-column:1/-1;font-style:normal;font-size:15px}
 #list .yours span{color:var(--ink)}
 #list .yours .pill{display:block;margin-top:14px}
+
+.remove{display:block;min-height:44px;margin-top:4px;padding:0;font-size:14px;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.tools .remove{margin:0}
 #pass{display:block;width:100%;min-height:52px;margin-top:8px;padding:0 20px;border:0;border-radius:99px;background:#fff;font-size:16px}
 #signout{text-decoration:underline;text-underline-offset:3px;pointer-events:auto;min-height:44px;margin-left:8px;padding:0}
 .care .msg{font-size:16px;line-height:1.45;color:var(--ink)}
@@ -203,7 +206,7 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
     <p class="fine" id="fine" hidden><a href="https://intent2027.com">Set your intentions</a></p>
     <button class="pill main" id="share" hidden>Share it</button>
     <div id="links" hidden><button id="saveimg">Save picture</button><a id="tox" target="_blank" rel="noopener">X</a><a id="toli" target="_blank" rel="noopener">LinkedIn</a><a id="tofb" target="_blank" rel="noopener">Facebook</a><button id="copy">Copy link</button></div>
-    <div class="tools"><button class="pill" id="back" hidden>I need to change this</button><button class="down" id="down" hidden>Take it down</button><button class="pill main" data-close>Put it back</button></div>
+    <div class="tools"><button class="remove" id="back" hidden>Remove it permanently</button><button class="down" id="down" hidden>Take it down</button><button class="pill main" data-close>Put it back</button></div>
   </div></div>
 </dialog>
 
@@ -432,7 +435,7 @@ async function release(dlg, el, item){
 function pick(s){
   if(moving) return;
   if(!s.item) return compose(s);
-  fill($("big"), s.item); const own = mine.some(m => m.id === s.item.id); $("back").hidden = $("share").hidden = !own; $("links").hidden = true; $("fine").hidden = mine.length > 0; $("reader").querySelector("[data-close]").classList.toggle("main", !own); $("reader").querySelector(".tools").classList.toggle("alone", !own && !owner); if(own) card(s.item); $("down").hidden = !owner; $("reader").querySelector("[data-close]").textContent = owner ? "Close" : "Put it back"; if(owner) takeDown($("down"), s.item); $("rmsg").hidden = true;
+  fill($("big"), s.item); const own = mine.some(m => m.id === s.item.id); $("back").hidden = $("share").hidden = !own; $("back").sure = $("back").disabled = false; $("back").textContent = "Remove it permanently"; $("links").hidden = true; $("fine").hidden = mine.length > 0; $("reader").querySelector("[data-close]").classList.toggle("main", !own); $("reader").querySelector(".tools").classList.toggle("alone", !own && !owner); if(own) card(s.item); $("down").hidden = !owner; $("reader").querySelector("[data-close]").textContent = owner ? "Close" : "Put it back"; if(owner) takeDown($("down"), s.item); $("rmsg").hidden = true;
   lift($("reader"), $("big"), s); fit($("big").querySelector(".t"));
 }
 // a sheet that is on screen, clear of the headline, and preferably blank
@@ -648,19 +651,22 @@ $("ownerform").onsubmit = async e => {
   $("enter").disabled = false;
 };
 addEventListener("hashchange", door);
-$("back").onclick = async () => {
+$("back").onclick = () => { if(held?.item) removeMine(held.item, $("back")) };
+async function removeMine(item, b){     // two taps, because there is no undo
   if(sending || moving) return;
-  sending = true; $("back").disabled = true;
-  try{ await remote.takeBack(mine.find(m => m.id === held.item.id)) }
-  catch{ $("rmsg").textContent = "Couldn't take it back just now. Try again in a moment."; $("rmsg").hidden = false; return }
-  finally{ sending = false; $("back").disabled = false }
-  others = others.filter(o => o.id !== held.item.id);
-  mine = mine.filter(m => m.id !== held.item.id); const saved = store.save(mine);
-  fill(held.el, null, held.item.paper); held.item = null; count(saved);
-  $("share").hidden = $("links").hidden = true;
+  if(!b.sure){ b.sure = true; b.textContent = "Tap again to confirm"; return }
+  sending = true; b.disabled = true; b.textContent = "Removing it";
+  try{ await remote.takeBack(item) }
+  catch{ b.disabled = false; b.textContent = "That didn't work. Tap to try again"; return }
+  finally{ sending = false }
+  others = others.filter(o => o.id !== item.id); mine = mine.filter(m => m.id !== item.id);
+  slots.forEach(s => { if(s.item?.id === item.id){ s.item = null; fill(s.el, null, item.paper) } });
+  delete cards[item.id]; count(store.save(mine)); 
+  if($("all").open){ list(); $("all").querySelector("[data-close]").focus({focusVisible:false}); return }
+  $("share").hidden = $("links").hidden = b.hidden = true;
   $("big").querySelectorAll(".t,.n,.ct").forEach(e => e.textContent = "");
   drop($("reader"), $("big"));
-};
+}
 function list(){
   const q = $("q").value.trim().toLowerCase();
   const hit = everyone().filter(i => `${i.text} ${i.name} ${i.city}`.toLowerCase().includes(q));
@@ -669,7 +675,8 @@ function list(){
     who.append(make("b","",i.name), make("span","",i.city));
     if(mine.some(m => m.id === i.id)){      // yours is always first
       li.className = "yours"; li.style.setProperty("--c", COLORS[i.paper]); li.append(make("em","","Yours"));
-      const b = make("button","pill main","Share it"); b.onclick = () => shareMine(i); who.append(b);
+      const b = make("button","pill main","Share it"); b.onclick = () => shareMine(i);
+      const x = make("button","remove","Remove it permanently"); x.onclick = () => removeMine(i, x); who.append(b, x);
     }
     if(owner){ const b = make("button","down"); takeDown(b, i); who.append(b) }
     li.append(make("p","",i.text), who); return li;
