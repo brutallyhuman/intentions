@@ -28,6 +28,7 @@ button{cursor:pointer;border:0;background:none}
 .pill{background:#fff;border-radius:99px;min-height:44px;padding:0 20px;white-space:nowrap}
 .pill:hover{background:var(--ink);color:#fff}
 nav .pill,.top .pill{flex:none}
+#pause{width:44px;height:44px;padding:0;border-radius:50%;display:grid;place-items:center}#pause svg{display:block;width:16px;height:16px;fill:currentColor}
 .main{background:var(--ink);color:#fff}
 .main:hover{background:#3a383f}
 .main:disabled{opacity:.6;cursor:default}
@@ -136,7 +137,7 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 <header>
   <strong>Intentions 2027</strong>
   <nav>
-    <button class="pill" id="pause" aria-pressed="false">Pause</button>
+    <button class="pill" id="pause" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg></button>
     <button class="pill" id="openall">Read all</button>
   </nav>
 </header>
@@ -448,7 +449,7 @@ function list(){
 $("openall").onclick = () => { $("q").value = ""; list(); $("all").showModal(); $("all").scrollTop = 0 };
 $("q").oninput = list;
 $("pause").onclick = () => { paused = !paused; push = 0; pauseLabel() };
-function pauseLabel(){ $("pause").textContent = paused ? "Play" : "Pause"; $("pause").setAttribute("aria-pressed", paused) }
+function pauseLabel(){ const b = $("pause"), word = paused ? "Play" : "Pause"; b.title = word; b.setAttribute("aria-label", word); b.querySelector("path").setAttribute("d", paused ? "M4 1.8v12.4L14.2 8z" : "M3 2h3.5v12H3zM9.5 2H13v12H9.5z") }
 function count(saved = true){
   $("openall").textContent = everyone().length ? `Read all ${everyone().length}` : "Read all";
   $("write").textContent = mine.length ? "Read what you promised" : "Set your intentions";
