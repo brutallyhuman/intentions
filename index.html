@@ -10,12 +10,12 @@
 <meta property="og:url" content="https://intent2027.com/">
 <meta property="og:title" content="The universe is listening...">
 <meta property="og:description" content="Tell it one thing you intend to do in 2027. Sign your name to it, then let it go.">
-<meta property="og:image" content="https://intent2027.com/share-universe.png">
+<meta property="og:image" content="https://intent2027.com/share-2027.png">
 <meta property="og:image:width" content="2400">
 <meta property="og:image:height" content="1260">
 <meta property="og:image:alt" content="Blank sheets of coloured paper drifting around the words: The universe is listening...">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://intent2027.com/share-universe.png">
+<meta name="twitter:image" content="https://intent2027.com/share-2027.png">
 <style>
 :root{color-scheme:light;--face:"Gabarito";--w:400;--wh:400;--track:-.025em;--bg:#ecebe6;--ink:#17161a;--soft:#5d5a58;--hand:"Nothing You Could Do",Caveat,"Segoe Script",cursive}
 *{box-sizing:border-box;min-width:0;margin:0}
@@ -72,6 +72,15 @@ nav{display:flex;gap:4px}
 @media(min-width:641px){.hero p{font-size:clamp(17px,1.35vw,21px)}}
 .hero h1{font-size:clamp(50px,min(8vw,14vh),128px);font-weight:var(--wh);line-height:1.02;letter-spacing:var(--track);max-width:12.5em;text-wrap:balance}
 .hero button{pointer-events:auto;min-height:52px;padding:0 28px}
+.cta{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+[hidden]{display:none!important}
+#share{width:100%;min-height:52px}
+.tools.alone{justify-content:center}
+#links{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}
+.fine{text-align:center;font-size:14px}
+.fine a{color:var(--soft);text-underline-offset:3px;padding:12px}
+.fine a:hover{color:var(--ink)}
+#links>*{display:inline-flex;align-items:center;min-height:44px;padding:0;font-size:15px;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 footer{position:fixed;inset:auto 0 0;z-index:3;padding:18px clamp(16px,2.4vw,36px);text-align:center;font-size:14px;color:var(--soft);pointer-events:none}
 
 footer a{color:var(--ink);pointer-events:auto;text-underline-offset:3px;padding:12px 0}
@@ -107,6 +116,11 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 .msg.bad{color:#a5260c}
 .down{font-size:15px;color:#a5260c;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0}
 #list .down{display:block}
+#list .yours{background:var(--c);border-top:0;padding:22px 24px 26px;margin-bottom:20px}
+#list .yours+li{border-top:0}
+#list .yours em{grid-column:1/-1;font-style:normal;font-size:15px}
+#list .yours span{color:var(--ink)}
+#list .yours .pill{display:block;margin-top:14px}
 #pass{display:block;width:100%;min-height:52px;margin-top:8px;padding:0 20px;border:0;border-radius:99px;background:#fff;font-size:16px}
 #signout{text-decoration:underline;text-underline-offset:3px;pointer-events:auto;min-height:44px;margin-left:8px;padding:0}
 .care .msg{font-size:16px;line-height:1.45;color:var(--ink)}
@@ -159,7 +173,7 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 <main class="hero">
   <div><h1>The universe <br>is listening<span class="dots">...</span></h1>
   <p><span>Tell it one thing you intend to do in 2027.</span> <span>Sign your name to it, then let it go.</span></p></div>
-  <button class="pill main" id="write">Set your intentions</button>
+  <div class="cta"><button class="pill main" id="write">Set your intentions</button><button class="pill" id="sharemine" hidden>Share it</button></div>
 </main>
 <p id="heard" role="status"></p>
 
@@ -186,6 +200,9 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
   <div class="stage"><div>
     <div class="sheet" id="big"></div>
     <p class="msg bad" id="rmsg" role="status" hidden></p>
+    <p class="fine" id="fine" hidden><a href="https://intent2027.com">Set your intentions</a></p>
+    <button class="pill main" id="share" hidden>Share it</button>
+    <div id="links" hidden><button id="saveimg">Save picture</button><a id="tox" target="_blank" rel="noopener">X</a><a id="toli" target="_blank" rel="noopener">LinkedIn</a><a id="tofb" target="_blank" rel="noopener">Facebook</a><button id="copy">Copy link</button></div>
     <div class="tools"><button class="pill" id="back" hidden>I need to change this</button><button class="down" id="down" hidden>Take it down</button><button class="pill main" data-close>Put it back</button></div>
   </div></div>
 </dialog>
@@ -415,7 +432,7 @@ async function release(dlg, el, item){
 function pick(s){
   if(moving) return;
   if(!s.item) return compose(s);
-  fill($("big"), s.item); $("back").hidden = !mine.some(m => m.id === s.item.id); $("down").hidden = !owner; $("reader").querySelector("[data-close]").textContent = owner ? "Close" : "Put it back"; if(owner) takeDown($("down"), s.item); $("rmsg").hidden = true;
+  fill($("big"), s.item); const own = mine.some(m => m.id === s.item.id); $("back").hidden = $("share").hidden = !own; $("links").hidden = true; $("fine").hidden = mine.length > 0; $("reader").querySelector("[data-close]").classList.toggle("main", !own); $("reader").querySelector(".tools").classList.toggle("alone", !own && !owner); if(own) card(s.item); $("down").hidden = !owner; $("reader").querySelector("[data-close]").textContent = owner ? "Close" : "Put it back"; if(owner) takeDown($("down"), s.item); $("rmsg").hidden = true;
   lift($("reader"), $("big"), s); fit($("big").querySelector(".t"));
 }
 // a sheet that is on screen, clear of the headline, and preferably blank
@@ -495,6 +512,101 @@ document.querySelectorAll("dialog").forEach(d => {
   d.querySelector("[data-close]").onclick = () => shut(d);
   d.querySelector(".stage")?.addEventListener("click", e => { if(e.target === e.currentTarget) shut(d) });
 });
+/* ---------------- sharing: your sheet as a picture, and a link that opens the site on that sheet ---------------- */
+const SITE = "https://intent2027.com", COLORS = ["#fff","#9fc6f2","#f5d94e","#f4a3bc","#c9b8f3","#f26a3f"], RATIO = [4/3, 5/4, 1, 4/5, 4/3, 5/4];
+const cards = {};
+function card(item){ return cards[item.id] ||= paint(item).then(file => cards[item.id].file = file).catch(() => { delete cards[item.id] }) }
+function sheetOn(c, p, w, item){       // same papers as the page, drawn from the top left corner
+  const u = w/100, h = w*RATIO[p], ink = "#17161a", f = (n, size) => `${n === "hand" ? "500" : "400"} ${size}px ${n === "hand" ? '"Nothing You Could Do",Caveat,cursive' : 'Gabarito,"Helvetica Neue",Arial,sans-serif'}`;
+  c.save(); c.beginPath();
+  if(p === 2){ c.moveTo(0,0); c.lineTo(w,0); c.lineTo(w,h*.88); c.lineTo(w*.88,h); c.lineTo(0,h) }
+  else if(p === 5){ const n = 6.5*u; c.moveTo(0,0); c.lineTo(w,0); c.lineTo(w,h/2-n); c.arc(w,h/2,n,-Math.PI/2,Math.PI/2,true); c.lineTo(w,h); c.lineTo(0,h); c.lineTo(0,h/2+n); c.arc(0,h/2,n,Math.PI/2,-Math.PI/2,true) }
+  else c.rect(0,0,w,h);
+  c.closePath(); c.clip(); c.fillStyle = COLORS[p]; c.fillRect(0,0,w,h);
+  if(p === 0) [1/3,2/3].forEach(y => { const g = c.createLinearGradient(0,h*y,0,h*y+1.8*u); g.addColorStop(0,"#00000014"); g.addColorStop(1,"#00000000"); c.fillStyle = g; c.fillRect(0,h*y,w,1.8*u) });
+  if(p === 1){ c.fillStyle = "#fff"; c.fillRect(0,0,w,4*u); for(let i = -1, x = -5*u; x < w; i++, x += 4.62*u) if(i % 2){ c.fillStyle = (i+1) % 4 ? "#d8432f" : "#2a55b8"; c.beginPath(); c.moveTo(x+2.31*u,0); c.lineTo(x+6.93*u,0); c.lineTo(x+4.62*u,4*u); c.lineTo(x,4*u); c.fill() } }
+  if(p === 2){ c.fillStyle = "#c9ab1f"; c.fillRect(w*.88,h*.88,w*.12,h*.12) }
+  if(p === 3){ c.fillStyle = "#17161a26"; for(let y = .09; y < 1; y += .094) c.fillRect(0,h*y,w,h*.004) }
+  if(p === 4){ c.fillStyle = "#ecebe6"; c.beginPath(); c.arc(w/2,7*u,3*u,0,7); c.fill() }
+  const top = [9,12,9,9,15,9][p]*u, low = (p === 2 ? 9 : 7)*u, right = w - (p === 2 ? 16 : 9)*u, line = h - low - 15*u;
+  c.fillStyle = ink; c.fillRect(9*u,line,right-9*u,Math.max(1,.4*u));
+  if(item){
+    c.textBaseline = "alphabetic"; c.textAlign = "left"; const wide = 82*u, room = line - 4*u - top; let rows, size;
+    for(size = 13; size >= 5; size -= .5){
+      c.font = f("",size*u); rows = [""];
+      for(const word of item.text.split(" ")){
+        let row = rows[rows.length-1], next = row ? row + " " + word : word;
+        if(c.measureText(next).width <= wide){ rows[rows.length-1] = next; continue }
+        if(row) rows.push(""); 
+        for(const ch of word){ const k = rows.length-1; if(c.measureText(rows[k] + ch).width > wide) rows.push(ch); else rows[k] += ch }
+      }
+      const longest = Math.max(...item.text.split(" ").map(x => c.measureText(x).width));
+      if(rows.length*size*1.14*u <= room && (size <= 8 || longest <= wide)) break;
+    }
+    size = Math.max(size,5); rows.forEach((t,i) => c.fillText(t, 9*u, top + (i*1.14 + .92)*size*u));
+    const small = (t, face, size, max) => { let z = size; do c.font = f(face,z*u); while(c.measureText(t).width > max && (z -= .2) > 2) };
+    small(item.city,"",4.8,(right-9*u)*.42); c.textAlign = "right"; c.fillText(item.city,right,line+9.6*u);
+    small(item.name,"hand",6.6,(right-9*u)*.54); c.textAlign = "left"; c.fillText(item.name,9*u,line+9.6*u);
+  }
+  c.restore();
+}
+async function paint(item){
+  await Promise.all(['400 40px Gabarito','500 40px "Nothing You Could Do"','500 40px Caveat'].map(x => document.fonts.load(x, item.text + item.name + item.city + "aA").catch(() => {})));
+  const W = 1080, H = 1350, cv = document.createElement("canvas"), c = cv.getContext("2d"); cv.width = W; cv.height = H;
+  c.fillStyle = "#ecebe6"; c.fillRect(0,0,W,H);
+  const p = item.paper, w = Math.min(860, 1080/RATIO[p]), h = w*RATIO[p], y = (H - h - 104)/2;
+  c.save(); c.translate((W-w)/2, y); sheetOn(c,p,w,item); c.restore();
+  // the fine print
+  const say = "Set your intentions at ", site = "intent2027.com"; c.font = '400 34px Gabarito,"Helvetica Neue",Arial,sans-serif'; c.textAlign = "left";
+  const a = c.measureText(say).width, b = c.measureText(site).width, x = (W-a-b)/2, base = y + h + 92;
+  c.fillStyle = "#5d5a58"; c.fillText(say,x,base); c.fillStyle = "#17161a"; c.fillText(site,x+a,base); c.fillRect(x+a,base+7,b,2);
+  const blob = await new Promise(r => cv.toBlob(r,"image/png")); return new File([blob],"my-intention-2027.png",{type:"image/png"});
+}
+const address = item => `${SITE}/?card=${item.id}`;
+const words = item => `\u201c${item.text}\u201d That's my intention for 2027. Set yours at`;
+async function share(item){            // a phone opens its own share sheet; a computer gets links
+  const file = cards[item.id]?.file, phone = matchMedia("(pointer:coarse)").matches;
+  if(phone && file && navigator.canShare?.({files:[file]})){
+    try{ await navigator.share({files:[file], text:`${words(item)} ${SITE}`}) }catch(e){ if(e.name !== "AbortError") return false }
+    return true;
+  }
+  return false;
+}
+function links(item){
+  const t = encodeURIComponent(words(item)), u = encodeURIComponent(address(item));
+  $("tox").href = `https://x.com/intent/post?text=${t}&url=${u}`;
+  $("toli").href = `https://www.linkedin.com/sharing/share-offsite/?url=${u}`;
+  $("tofb").href = `https://www.facebook.com/sharer/sharer.php?u=${u}`;
+  $("copy").textContent = "Copy link"; $("saveimg").textContent = "Save picture";
+  $("share").hidden = true; $("links").hidden = false;
+}
+$("share").onclick = async () => { const item = held?.item; if(item && !await share(item) && held?.item === item) links(item) };
+async function shareMine(item){
+  if(!item || await share(item)) return;
+  if($("all").open) $("all").close();
+  seeMine(); if(held?.item?.id === item.id) links(item);
+}
+$("sharemine").onclick = () => shareMine(mine[0]);
+$("copy").onclick = async () => { try{ await navigator.clipboard.writeText(address(held.item)); $("copy").textContent = "Copied" }catch{ $("copy").textContent = "Couldn't copy" } };
+$("saveimg").onclick = async () => {
+  const item = held?.item; if(!item) return; $("saveimg").textContent = "Making it"; await card(item); const file = cards[item.id]?.file;
+  if(!file){ $("saveimg").textContent = "That didn't work. Try again"; return }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $("saveimg").textContent = "Saved";
+};
+
+// someone followed a link to one sheet: open on it, with the way in underneath
+async function arrive(){
+  const id = new URLSearchParams(location.search).get("card"); if(!/^[0-9a-f-]{36}$/i.test(id || "")) return;
+  history.replaceState(null, "", location.pathname);
+  let item = everyone().find(i => i.id === id);
+  if(!item) try{ item = (await call(`intentions?select=id,text,name,city,paper&id=eq.${id}`))[0]; if(item) others.push(item) }catch{}
+  if(!item || busy() || moving) return;
+  const s = slots.find(s => s.item?.id === id) || spare();
+  if(s.item?.id !== id){ s.item = item; fill(s.el, item) }
+  pick(s);
+}
+
 /* the owner opens the site at /#admin, signs in once, and can take any sheet down */
 const OWNER = "intentions-2027-owner";
 let owner = ""; try{ owner = localStorage.getItem(OWNER) || "" }catch{}
@@ -545,6 +657,7 @@ $("back").onclick = async () => {
   others = others.filter(o => o.id !== held.item.id);
   mine = mine.filter(m => m.id !== held.item.id); const saved = store.save(mine);
   fill(held.el, null, held.item.paper); held.item = null; count(saved);
+  $("share").hidden = $("links").hidden = true;
   $("big").querySelectorAll(".t,.n,.ct").forEach(e => e.textContent = "");
   drop($("reader"), $("big"));
 };
@@ -554,6 +667,10 @@ function list(){
   $("list").replaceChildren(...hit.map(i => {
     const li = make("li"), who = make("div");
     who.append(make("b","",i.name), make("span","",i.city));
+    if(mine.some(m => m.id === i.id)){      // yours is always first
+      li.className = "yours"; li.style.setProperty("--c", COLORS[i.paper]); li.append(make("em","","Yours"));
+      const b = make("button","pill main","Share it"); b.onclick = () => shareMine(i); who.append(b);
+    }
     if(owner){ const b = make("button","down"); takeDown(b, i); who.append(b) }
     li.append(make("p","",i.text), who); return li;
   }));
@@ -566,6 +683,7 @@ function pauseLabel(){ const b = $("pause"), word = paused ? "Play" : "Pause"; b
 function count(saved = true){
   $("openall").textContent = everyone().length ? `Read all ${everyone().length}` : "Read all";
   $("write").textContent = mine.length ? "Read what you promised" : "Set your intentions";
+  $("sharemine").hidden = !mine.length; if(mine.length) card(mine[0]);
   if(!saved) $("note").textContent = "This browser won't save your sheet after you close the page.";
 }
 
@@ -574,7 +692,7 @@ size(); slots.forEach(s => { s.lap = 0; fill(s.el, null, s.i % 6) }); seat(); co
 document.fonts?.ready.then(() => slots.forEach(s => s.item && fit(s.el.querySelector(".t"))));
 requestAnimationFrame(tick); badge(); door();
 remote.all().then(rows => {
-  others = rows; loaded = true; count(); seat();
+  others = rows; loaded = true; count(); seat(); arrive();
 }).catch(() => { $("note").textContent = "The wall couldn't be reached. Refresh to try again." });
 }
 </script>
