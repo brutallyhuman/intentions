@@ -142,7 +142,7 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 #all .top{position:sticky;top:0;background:var(--bg);display:flex;gap:10px;justify-content:space-between;padding:18px clamp(16px,2.4vw,36px);z-index:1}
 #q{border:0;border-radius:99px;background:#fff;min-height:44px;padding:0 20px;flex:0 1 340px;font-size:16px}
 #q::placeholder{color:var(--soft)}
-#list:focus{outline:0}
+#all .top:focus{outline:0}
 #list{list-style:none;padding:4vw clamp(16px,2.4vw,36px) 64px}
 #list li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:8px 40px;align-items:end;border-top:1px solid var(--ink);padding:18px 0 26px}
 #list p{font-size:clamp(24px,3.2vw,46px);line-height:1.08;letter-spacing:-.035em;max-width:24em;overflow-wrap:anywhere;text-wrap:pretty}
@@ -218,8 +218,8 @@ form .n{font-size:max(16px,6.6cqw)}form .ct{font-size:max(16px,4.8cqw)}
 </dialog>
 
 <dialog id="all" aria-label="All intentions">
-  <div class="top"><input id="q" type="search" name="q" autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Find a name, city or word" aria-label="Find a name, city or word"><button class="pill main" data-close>Close</button></div>
-  <ul id="list" tabindex="-1" autofocus></ul>
+  <div class="top" tabindex="-1" autofocus><input id="q" type="search" name="q" autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Find a name, city or word" aria-label="Find a name, city or word"><button class="pill main" data-close>Close</button></div>
+  <ul id="list"></ul>
 </dialog>
 
 <script>
@@ -682,7 +682,7 @@ function list(){
   }));
   if(!hit.length){ const li = make("li"); li.append(make("p","", q ? "Nothing matches that." : !loaded ? "The sheets couldn't be loaded. Refresh to try again." : "It's quiet in here. Go first.")); $("list").append(li) }
 }
-$("openall").onclick = () => { $("q").value = ""; list(); $("all").showModal(); $("all").scrollTop = 0 };
+$("openall").onclick = () => { $("q").value = ""; list(); $("all").showModal(); const top = () => $("all").scrollTop = 0; top(); requestAnimationFrame(top); setTimeout(top, 60) };  // Safari can scroll once more after opening
 $("q").oninput = list;
 function count(saved = true){
   $("write").textContent = mine.length ? "Read what you promised" : "Set your intentions";
